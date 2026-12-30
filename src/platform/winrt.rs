@@ -357,6 +357,29 @@ pub fn gatt_connect(address: &str, holds: &mut HashMap<u64, GattHold>) -> Result
     if status == GattCommunicationStatus::Success {
         let services = result.Services().map_err(err_str)?;
         let count = services.Size().unwrap_or(0);
+        // Windows can answer GetGattServicesAsync from its GATT cache even when
+        // the device is not advertising / not reachable. Confirm the link is
+        // actually up before claiming success (give it a moment to come up).
+        let mut conn = device
+            .ConnectionStatus()
+            .unwrap_or(BluetoothConnectionStatus::Disconnected);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1500);
+        while conn != BluetoothConnectionStatus::Connected
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            conn = device
+                .ConnectionStatus()
+                .unwrap_or(BluetoothConnectionStatus::Disconnected);
+        }
+        if conn != BluetoothConnectionStatus::Connected {
+            return Err(
+                "Device did not connect — it is not advertising on Bluetooth LE right now \
+                 (check that it is powered on, in Bluetooth mode and in range). Windows returned \
+                 cached GATT services, but no live connection was established."
+                    .to_string(),
+            );
+        }
         holds.insert(
             addr,
             GattHold {
@@ -375,11 +398,6 @@ pub fn gatt_connect(address: &str, holds: &mut HashMap<u64, GattHold>) -> Result
 pub fn gatt_disconnect(address: &str, holds: &mut HashMap<u64, GattHold>) -> Result<String, String> {
     let addr = address_to_u64(address).ok_or_else(|| "invalid Bluetooth address".to_string())?;
     if holds.remove(&addr).is_some() {
-        if let Ok(op) = BluetoothLEDevice::FromBluetoothAddressAsync(addr) {
-            if let Ok(device) = op.get() {
-                let _ = device.ConnectionStatus();
-            }
-        }
         Ok("Released GATT services (Windows may keep the link for other profiles)".to_string())
     } else {
         Err("No GATT session held by this app for this device".to_string())

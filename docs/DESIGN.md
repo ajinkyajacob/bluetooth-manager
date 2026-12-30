@@ -163,8 +163,15 @@ Environment: Windows 11, 1920×1080 @ 125% scaling, Realtek Bluetooth adapter, M
   button became Disconnect, signal refreshed); clicking `Disconnect` flipped it back to
   disconnected ("0 connected", button back to Connect); clicking `Connect` again reconnected it.
   The tray menu reflected the same live state (`● LE-WH-CH720N — Disconnect`).
-- **BLE GATT**: `Connect Toad Ergo 4` returned `GATT connected (5 services)`; the AEP
-  `IsConnected` stayed false (Windows HID profile not connected) — consistent with the caveat.
+- **BLE GATT**: `Connect Toad Ergo 4` returned `GATT connected (5 services)` when the mouse was
+  advertising; the AEP `IsConnected` stayed false while idle (Windows HID profile not connected),
+  consistent with the caveat. `GetGattServicesAsync` can also answer from Windows' GATT cache even
+  when the device is not reachable (observed with the off mouse: status `Success`, 5 services,
+  while `BluetoothLEDevice.ConnectionStatus` stayed `Disconnected`). `gatt_connect` therefore
+  waits briefly for `BluetoothConnectionStatus::Connected` and otherwise returns "Device did not
+  connect — it is not advertising…". A live BLE advertisement scan confirmed the off/non-BLE
+  mouse emitted no advertisements (other devices did), which is why Windows shows it as paired
+  but disconnected.
 - **Pairing**: `btm-cli pair` on the off controller returned `Failed` (status 19), as expected
   for a device that is not in pairing mode.
 - **Nearby scan**: found `DL_B09W6EJF589A949` (BLE, −92 dBm) and the unpaired controller AEP.
