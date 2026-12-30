@@ -298,7 +298,10 @@ pub fn register_unpaired_watcher(watcher: &DeviceWatcher, transport: Transport, 
     }));
 }
 
-/// Pair a nearby device by AEP id. Uses the Windows pairing UI/agent.
+/// Pair a nearby device by AEP id. Uses WinRT custom pairing with a handler
+/// that accepts ConfirmOnly / ConfirmPinMatch ceremonies (Just Works) and
+/// answers ProvidePin requests with 0000. `DeviceInformationPairing::PairAsync`
+/// without a ceremony handler fails with `Failed` for BLE HID devices.
 pub fn pair_device(aep_id: &str) -> Result<String, String> {
     let props: IIterable<HSTRING> = vec![HSTRING::from("System.Devices.Aep.IsPaired")].into();
     let op = DeviceInformation::CreateFromIdAsyncWithKindAndAdditionalProperties(
@@ -309,7 +312,40 @@ pub fn pair_device(aep_id: &str) -> Result<String, String> {
     .map_err(err_str)?;
     let info = op.get().map_err(err_str)?;
     let pairing = info.Pairing().map_err(err_str)?;
-    let result = pairing.PairAsync().map_err(err_str)?.get().map_err(err_str)?;
+    let custom = pairing.Custom().map_err(err_str)?;
+    let _token = custom
+        .PairingRequested(&TypedEventHandler::<
+            DeviceInformationCustomPairing,
+            DevicePairingRequestedEventArgs,
+        >::new(move |_sender, args| {
+            if let Some(a) = args.as_ref() {
+                let kind = a
+                    .PairingKind()
+                    .unwrap_or(DevicePairingKinds::ConfirmOnly);
+                log::info!("pairing requested: kind={kind:?}");
+                eprintln!("[pair] pairing requested: kind={kind:?}");
+                match kind {
+                    DevicePairingKinds::ProvidePin | DevicePairingKinds::DisplayPin => {
+                        // No display is available from the app side; try the
+                        // common default HID PIN.
+                        let _ = a.AcceptWithPin(&HSTRING::from("0000"));
+                    }
+                    _ => {
+                        let _ = a.Accept();
+                    }
+                }
+            }
+            Ok(())
+        }))
+        .map_err(err_str)?;
+    let kinds = DevicePairingKinds::ConfirmOnly
+        | DevicePairingKinds::ProvidePin
+        | DevicePairingKinds::ConfirmPinMatch;
+    let result = custom
+        .PairWithProtectionLevelAsync(kinds, DevicePairingProtectionLevel::Default)
+        .map_err(err_str)?
+        .get()
+        .map_err(err_str)?;
     let status = result.Status().map_err(err_str)?;
     if status == DevicePairingResultStatus::Paired {
         Ok("Paired".to_string())

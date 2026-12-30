@@ -46,7 +46,7 @@ control safely — from a main window *and* from a tray menu. No administrator r
 | Bluetooth **audio** (A2DP/HFP endpoints) | Yes (AEP `IsConnected`) | Yes — audio endpoint one-shot | Verified live on the test PC: `Connect` flipped `LE-WH-CH720N` to Connected (live watcher update), `Disconnect` flipped it back to Disconnected, and `Connect` reconnected it. |
 | **BLE** (GATT) | Yes (AEP `IsConnected` — reflects the Windows profile connection, e.g. HID) | Best effort — GATT services request / release | Connect only reports success after `BluetoothLEDevice.ConnectionStatus` actually becomes Connected; if the device is off/not advertising it reports that instead of trusting Windows' cached GATT services. Windows owns HID connections: it may keep the link or not report it in `IsConnected` for an idle HID device. |
 | **Classic HID / input / controller / phone** without an audio endpoint | Yes | **Not supported — "Status only"** | Windows has no safe manual connect/disconnect API for these profiles. See "Why classic HID is status-only" below. |
-| Pairing / Unpair | — | Implemented (WinRT `DeviceInformationPairing`) | Best effort, not exercised end-to-end on the test PC (needs a device in pairing mode). Pairing may show a Windows confirmation. |
+| Pairing / Unpair | — | Implemented (WinRT custom pairing) | Verified on a BLE mouse (Toad Ergo 4): unpair stale bond → Scan nearby → Pair with the ConfirmOnly ceremony handler → paired, Windows attached `HID-compliant mouse`/`HID Keyboard Device`, app showed Connected live. Plain `PairAsync()` without a ceremony handler fails with `Failed`; the app registers a `PairingRequested` handler (accepts ConfirmOnly / ConfirmPinMatch, answers PIN prompts with 0000). Pairing a device may still need it put in pairing mode. |
 | Battery | — | — | Shown when Windows exposes the PnP battery property (`{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`, e.g. a BLE mouse). Many Classic devices do not report it. |
 | Signal | — | — | Reported by Windows for Classic devices (dBm). |
 
@@ -103,6 +103,8 @@ Manager icon onto the taskbar if you want it always visible.
 btm-cli list [--watch <secs>] [--timeout <secs>]   # list paired devices; --watch streams live changes
 btm-cli connect <address|name substring>
 btm-cli disconnect <address|name substring>
+btm-cli pair <nearby AEP id>                     # pair an unpaired device (custom pairing, ConfirmOnly/PIN)
+btm-cli unpair <address|name substring>          # remove a pairing
 btm-cli audio-map                                   # audio containers + endpoint names
 btm-cli audio-debug <container-guid>                # audio topology chain walk
 btm-cli scan <secs>                                 # nearby unpaired devices

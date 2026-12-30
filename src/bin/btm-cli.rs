@@ -344,6 +344,38 @@ fn run_scan(args: &[String]) {
     std::thread::sleep(Duration::from_millis(500));
 }
 
+fn run_unpair(args: &[String]) {
+    let pos = positional(args);
+    let Some(target) = pos.first() else { usage() };
+    let backend = Backend::spawn(|| {});
+    let mut store = Store::new();
+    wait_for_enumeration(&backend, &mut store, Duration::from_secs(25));
+    let Some(dev) = find_device(&store, target) else {
+        eprintln!("device not found: {target}");
+        print_devices(&store);
+        std::process::exit(1);
+    };
+    println!("Unpair -> {} ({}) aep={}", dev.name, dev.address, dev.aep_id);
+    backend.send(Cmd::Unpair(dev));
+    let start = Instant::now();
+    let mut done = false;
+    while !done && start.elapsed() < Duration::from_secs(30) {
+        if let Some(ev) = backend.recv_timeout(Duration::from_millis(250)) {
+            let is_action = matches!(ev, Event::ActionResult { .. });
+            if is_action {
+                println!("{}", describe_event(&ev));
+            }
+            store.apply(ev);
+            if is_action {
+                done = true;
+            }
+        }
+    }
+    if !done {
+        eprintln!("timeout waiting for unpair result");
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first() else { usage() };
@@ -354,6 +386,7 @@ fn main() {
         "disconnect" => run_action(rest, Action::Disconnect),
         "audio-map" => run_audio_map(),
         "classic-probe" => run_classic_probe(rest),
+        "unpair" => run_unpair(rest),
         "scan" => run_scan(rest),
         "pair" => {
             let p = positional(rest);

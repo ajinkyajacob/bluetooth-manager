@@ -79,8 +79,12 @@ The toolchain used is the **MSVC** Rust toolchain (Rust 1.98 at the time of writ
   them. Best effort: Windows' HID/profile stack may hold or drop the link independently, and
   `IsConnected` on the AEP reflects the Windows profile connection, not our GATT hold.
 - **Pairing (`winrt.rs`)** — `DeviceInformation::CreateFromIdAsyncWithKindAndAdditionalProperties
-  (aep_id, …, AssociationEndpoint)` → `Pairing()` → `PairAsync()` / `UnpairAsync()`; checked
-  against `DevicePairingResultStatus::Paired` / `DeviceUnpairingResultStatus::Unpaired`.
+  (aep_id, …, AssociationEndpoint)` → `Pairing().Custom()` with a
+  `PairingRequested` handler (accepts `ConfirmOnly` / `ConfirmPinMatch`; answers
+  `ProvidePin` / `DisplayPin` with `0000`) → `PairWithProtectionLevelAsync(…, Default)`,
+  checked against `DevicePairingResultStatus::Paired`. Plain `PairAsync()` (no ceremony
+  handler) returned `Failed` (19) for a BLE HID mouse; the custom flow paired it.
+  Unpair uses `Pairing().UnpairAsync()` → `DeviceUnpairingResultStatus::Unpaired`.
 - **Nearby scan** — two on-demand watchers with `IsPaired := False`, one per protocol; added
   devices are deduplicated by AEP id and shown with a Pair button. Stop scan clears the list.
 - **Classic non-audio (`classic.rs`)** — diagnostics only (`BluetoothGetDeviceInfo`,
@@ -172,8 +176,15 @@ Environment: Windows 11, 1920×1080 @ 125% scaling, Realtek Bluetooth adapter, M
   connect — it is not advertising…". A live BLE advertisement scan confirmed the off/non-BLE
   mouse emitted no advertisements (other devices did), which is why Windows shows it as paired
   but disconnected.
-- **Pairing**: `btm-cli pair` on the off controller returned `Failed` (status 19), as expected
-  for a device that is not in pairing mode.
+- **Pairing / BLE mouse re-pair (Toad Ergo 4)**: the mouse came on advertising under a new
+  BLE identity (`ef:ee:9c:eb:6f:94`) while Windows still had a stale bond to
+  `c1:26:3a:61:14:4d`, so it could never attach. Unpaired the stale entry
+  (`btm-cli unpair "Toad Ergo 4"` → `Unpaired`), put the mouse in pairing mode, then
+  `btm-cli pair "BluetoothLE#…-ef:ee:9c:eb:6f:94"` → `Paired` via the custom pairing
+  ConfirmOnly handler. Windows then created `HID-compliant mouse` and `HID Keyboard Device`
+  (both Present, `IsConnected=True`), and the app showed `ef:ee:9c:eb:6f:94 Toad Ergo 4 BLE Input
+  connected` (watcher pushed `connected=true signal=-50`). Plain `PairAsync()` had returned
+  `Failed` (19) before the custom flow was implemented.
 - **Nearby scan**: found `DL_B09W6EJF589A949` (BLE, −92 dBm) and the unpaired controller AEP.
 - **GUI (release build)**: launched, rendered 5 paired devices; device selection populated the
   details panel; row **Connect** produced the backend action and result message; **Scan nearby**
