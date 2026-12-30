@@ -158,8 +158,11 @@ Environment: Windows 11, 1920×1080 @ 125% scaling, Realtek Bluetooth adapter, M
 - **Audio**: `btm-cli audio-debug` showed the topology chain `Headphones (LE-WH-CH720N)` →
   `{2}.\\?\bthenum#…{0000110b…}` and `Headset (LE-WH-CH720N)` → `{2}.\\?\bthhfenum#…`.
   `Connect` returned `Audio reconnect requested on 2 endpoint(s)` (two KS requests succeeded).
-  Devices were not powered on during testing, so an actual link-up transition could not be
-  observed; the request path itself is identical to ToothTray's.
+  **Live verification** with the headphones powered on: clicking `Connect` flipped
+  `LE-WH-CH720N` to connected — the watcher pushed the change (green dot, "1 connected",
+  button became Disconnect, signal refreshed); clicking `Disconnect` flipped it back to
+  disconnected ("0 connected", button back to Connect); clicking `Connect` again reconnected it.
+  The tray menu reflected the same live state (`● LE-WH-CH720N — Disconnect`).
 - **BLE GATT**: `Connect Toad Ergo 4` returned `GATT connected (5 services)`; the AEP
   `IsConnected` stayed false (Windows HID profile not connected) — consistent with the caveat.
 - **Pairing**: `btm-cli pair` on the off controller returned `Failed` (status 19), as expected

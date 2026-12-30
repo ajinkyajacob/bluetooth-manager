@@ -43,7 +43,7 @@ control safely — from a main window *and* from a tray menu. No administrator r
 
 | Device class | Live status | Connect / Disconnect | Notes |
 | --- | --- | --- | --- |
-| Bluetooth **audio** (A2DP/HFP endpoints) | Yes (AEP `IsConnected`) | Yes — audio endpoint one-shot | Verified that requests reach the driver; actual link-up requires the headphones/phone to be powered on and in range. |
+| Bluetooth **audio** (A2DP/HFP endpoints) | Yes (AEP `IsConnected`) | Yes — audio endpoint one-shot | Verified live on the test PC: `Connect` flipped `LE-WH-CH720N` to Connected (live watcher update), `Disconnect` flipped it back to Disconnected, and `Connect` reconnected it. |
 | **BLE** (GATT) | Yes (AEP `IsConnected` — reflects the Windows profile connection, e.g. HID) | Best effort — GATT services request / release | Connect succeeded on a real BLE mouse (5 services). Windows owns HID connections: it may keep the link or not report it in `IsConnected` for an idle HID device. |
 | **Classic HID / input / controller / phone** without an audio endpoint | Yes | **Not supported — "Status only"** | Windows has no safe manual connect/disconnect API for these profiles. See "Why classic HID is status-only" below. |
 | Pairing / Unpair | — | Implemented (WinRT `DeviceInformationPairing`) | Best effort, not exercised end-to-end on the test PC (needs a device in pairing mode). Pairing may show a Windows confirmation. |
